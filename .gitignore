@@ -1,0 +1,23 @@
+# Binaries
+finddups
+
+# Output files
+*.csv
+
+# Temporary files
+*.swp
+*.swo
+*~
+.~lock.*
+
+# IDE/Editor files
+.vscode/
+.idea/
+*.iml
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Claude Code
+.claude/
