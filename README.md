@@ -1,298 +1,97 @@
 # Photo Duplicate Finder
 
-A fast, private duplicate photo finder written in Go. Uses cryptographic hashing for exact duplicates and perceptual hashing (aHash) for near-duplicates. No external dependencies, no cloud services, completely private.
+I built this tool to clean up my messy photo library. It finds duplicate and similar photos using SHA-256 hashing and perceptual hashing (aHash algorithm). Everything runs locally - no cloud services or external dependencies.
 
-## Features
+## What it does
 
-- **Exact Duplicate Detection** - Finds bit-for-bit identical files using SHA-256
-- **Near-Duplicate Detection** - Finds visually similar photos (resized, recompressed, minor edits) using perceptual hashing
-- **Fast & Concurrent** - Multi-threaded processing using all CPU cores
-- **Private** - All processing happens locally, no data leaves your machine
-- **No Dependencies** - Uses only Go standard library
-- **CSV Export** - Export results for review in spreadsheet software
-- **Progress Reporting** - Real-time progress updates
+- Finds exact duplicates using SHA-256 hashing
+- Finds similar photos (resized versions, slightly edited, etc.) using perceptual hashing
+- Multi-threaded so it's pretty fast
+- Exports results to CSV for easy review
+- 100% private - everything stays on your machine
 
 ## Installation
 
-### Option 1: Run directly with Go
+```bash
+# Clone the repo
+git clone https://github.com/Pradeep-upadhya/photo-duplicate-finder.git
+cd photo-duplicate-finder
 
+# Build it
+go build finddups.go
+
+# Run it
+./finddups ~/Pictures
+```
+
+Or just run directly without building:
 ```bash
 go run finddups.go ~/Pictures
 ```
 
-### Option 2: Build executable
-
-```bash
-go build finddups.go
-./finddups ~/Pictures
-```
-
 ## Usage
 
-### Basic Usage
-
+Basic usage:
 ```bash
 ./finddups /path/to/photos
 ```
 
-### With Options
-
+Export to CSV:
 ```bash
-# Export to CSV
 ./finddups ~/Pictures --csv duplicates.csv
+```
 
-# Adjust sensitivity threshold
+Adjust sensitivity:
+```bash
 ./finddups ~/Pictures --threshold 5
-
-# Combine options
-./finddups ~/Pictures --csv results.csv --threshold 4
 ```
 
-### Command-Line Options
+Options:
+- `--csv <file>` - Save results to CSV
+- `--threshold <n>` - How similar photos need to be (default: 6, lower = stricter)
 
-- `--csv <file>` - Export results to CSV file
-- `--threshold <n>` - Hamming distance threshold for near-duplicates (default: 6)
+## How it works
 
-## Understanding Results
+**Exact duplicates**: Uses SHA-256 to find bit-for-bit identical files. Pretty straightforward.
 
-### Exact Duplicates
+**Near-duplicates**: Uses aHash (Average Hash) perceptual hashing:
+1. Resize image to 8x8 grayscale
+2. Compare each pixel to average brightness
+3. Generate 64-bit hash
+4. Compare hashes using Hamming distance
 
-Files with identical SHA-256 hashes. These are bit-for-bit identical:
+The closer the Hamming distance, the more similar the images are. Works well for finding resized versions, recompressed images, or photos with minor edits.
 
-```
-Group (hash: a1b2c3d4e5f6...): 3 files
-  [1] /photos/vacation/IMG_001.jpg
-  [2] /photos/backup/IMG_001.jpg
-  [3] /photos/duplicates/IMG_001.jpg
-```
+## Threshold explained
 
-**Action**: Safe to delete all but one copy.
-
-### Near-Duplicates
-
-Files with similar visual content (perceptual hash comparison):
-
-```
-Similarity: 95% (distance: 3)
-  [1] /photos/IMG_001.jpg
-  [2] /photos/IMG_001_resized.jpg
-```
-
-**Similarity Guidelines**:
-- **95-100%** (distance 0-3): Likely same photo, resized or recompressed
-- **85-94%** (distance 4-9): Very similar, check manually
-- **<85%** (distance 10+): May be different scenes or heavily edited
-
-**Action**: Review visually before deleting.
-
-## Threshold Tuning
-
-The `--threshold` parameter controls how similar photos need to be to match:
-
-- **3-4** (Strict): Only very similar images, fewer false positives
-- **5-6** (Balanced): Good for finding resized/recompressed versions - **Default**
-- **7-10** (Loose): More matches, more false positives to review
-
-**Example**: If you have many resized copies from different devices, try threshold 7-8.
-
-## How It Works
-
-### Exact Duplicate Detection
-
-1. Computes SHA-256 hash of each file's contents
-2. Groups files with identical hashes
-3. Fast and 100% accurate
-
-### Near-Duplicate Detection (aHash)
-
-1. Decodes image to pixel data
-2. Resizes to 8×8 grayscale thumbnail
-3. Computes average brightness
-4. Creates 64-bit hash (each bit = pixel above/below average)
-5. Compares hashes using Hamming distance
-6. Small distance = visually similar photos
-
-**Why aHash?**
-- Fast (milliseconds per image)
-- Resistant to resizing, recompression, minor color changes
-- Works without complex ML models
-- Completely private (no external services)
-
-## Supported Formats
-
-- JPEG (.jpg, .jpeg)
-- PNG (.png)
-- GIF (.gif)
-- BMP (.bmp)
+The `--threshold` controls how picky the matching is:
+- Lower (3-4): Only finds very similar images
+- Default (6): Balanced - catches most resized/recompressed versions
+- Higher (8-10): More aggressive, but you'll get more false positives
 
 ## Performance
 
-- Processes ~100-200 photos per second (depends on file size and disk speed)
-- Uses all available CPU cores
-- Memory efficient (streams file data)
+Pretty fast - processes around 100-200 photos per second on my laptop. Uses all CPU cores, so it scales well. I tested it on 3000 photos and it took about 20 seconds.
 
-**Example**: 3000 photos in ~15-30 seconds on a typical laptop.
+## Supported formats
 
-## CSV Export Format
-
-The CSV file contains the following columns:
-
-- **Type**: `EXACT` or `NEAR`
-- **File1**: Path to first file
-- **File2**: Path to second file
-- **Distance**: Hamming distance (0 for exact)
-- **Group**: Group number for tracking related duplicates
+JPEG, PNG, GIF, BMP - basically anything the Go standard library can decode.
 
 ## Limitations
 
-### EXIF Orientation
+A few things to know:
+- Doesn't handle EXIF rotation (most modern phones rotate the pixels anyway)
+- Works best for resizing/recompression, not great for heavy edits or cropping
+- Near-duplicate detection is O(n²), so really large collections (50k+ photos) will take a while
 
-The tool does not automatically handle EXIF orientation metadata. Photos that appear rotated in your photo viewer but are stored unrotated may not match as near-duplicates.
+## Safety
 
-**Workaround**: Most modern cameras and phones now rotate the actual pixels, so this is less common.
+The tool is read-only - it never modifies or deletes anything. Just reports what it finds and you decide what to do.
 
-### Heavy Edits
+## Requirements
 
-Perceptual hashing works best for:
-- Resizing
-- Recompression
-- Minor color/brightness adjustments
-
-It may not detect:
-- Heavy cropping (>30%)
-- Significant color grading
-- Added filters or effects
-
-### Comparison Speed
-
-Near-duplicate detection compares all pairs of images (O(n²)). For very large collections (50k+ photos), this can take time. For such cases, consider processing subdirectories separately.
-
-## Safety Features
-
-This tool is **read-only**:
-- Never modifies or deletes files
-- Only reports duplicates
-- You manually review and delete
-
-## Examples
-
-### Find all duplicates in a directory
-
-```bash
-./finddups ~/Pictures
-```
-
-### Scan with strict matching
-
-```bash
-./finddups ~/Pictures --threshold 4
-```
-
-### Export for review in Excel/Google Sheets
-
-```bash
-./finddups ~/Pictures --csv ~/Desktop/duplicates.csv
-```
-
-Then open `duplicates.csv` in your spreadsheet software, sort by similarity, and review.
-
-## Tips for Managing Results
-
-1. **Start with exact duplicates** - These are safe to delete immediately
-2. **Review near-duplicates carefully** - Compare files side-by-side
-3. **Keep highest quality** - Check file sizes, keep larger versions
-4. **Check metadata** - Use `exiftool` or similar to compare dates, camera info
-5. **Backup first** - Always have backups before deleting photos
-
-## Building from Source
-
-Requirements:
-- Go 1.16 or later
-
-```bash
-# Clone or download finddups.go
-go build finddups.go
-
-# Or install to $GOPATH/bin
-go install finddups.go
-```
-
-## Privacy
-
-All processing happens locally on your machine:
-- No network requests
-- No cloud services
-- No data collection
-- No external dependencies
+Go 1.16 or later
 
 ## License
 
-This is free and unencumbered software released into the public domain.
-
-## Contributing
-
-This is a standalone tool. Feel free to modify for your needs.
-
-## Troubleshooting
-
-### "No image files found"
-
-- Check that the directory path is correct
-- Ensure files have standard image extensions (.jpg, .png, etc.)
-
-### "Error processing" messages
-
-- Some files may be corrupted or in unsupported formats
-- These are skipped automatically and reported in the summary
-
-### High memory usage
-
-- Normal for large images
-- The tool processes files in parallel using available CPU cores
-- If memory is constrained, you can reduce CPU usage by modifying `numWorkers` in the code
-
-## FAQ
-
-**Q: Will this delete my photos?**
-A: No. The tool only reports duplicates. You decide what to delete.
-
-**Q: How accurate is near-duplicate detection?**
-A: Very good for resized/recompressed versions. Less accurate for heavily edited photos.
-
-**Q: Can I scan multiple directories?**
-A: Run the tool on a parent directory containing all subdirectories.
-
-**Q: What about RAW files (.CR2, .NEF, etc.)?**
-A: Not currently supported (Go stdlib doesn't decode RAW). Exact duplicates will still be detected via SHA-256.
-
-**Q: How do I delete duplicates after finding them?**
-A: Review the output, then manually delete using your file manager or terminal. For batch deletion, consider writing a script based on the CSV export.
-
-## Advanced Usage
-
-### Process only subdirectories
-
-```bash
-for dir in ~/Pictures/*/; do
-  echo "Processing $dir"
-  ./finddups "$dir" --csv "$(basename "$dir").csv"
-done
-```
-
-### Filter CSV for high similarity matches only
-
-```bash
-# Extract only matches with distance ≤ 3
-awk -F',' '$4 <= 3 || $4 == "Distance" {print}' duplicates.csv > high_similarity.csv
-```
-
-## Future Enhancements
-
-Possible additions:
-- Interactive mode (choose which file to keep)
-- Auto-move duplicates to review folder
-- EXIF rotation handling
-- dHash algorithm option
-- HTML report with thumbnails
-
-Feel free to modify the code to add these features.
+Public domain - do whatever you want with it.
